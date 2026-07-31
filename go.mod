@@ -6,7 +6,7 @@ require (
 	github.com/DATA-DOG/go-sqlmock v1.5.0
 	github.com/google/go-cmp v0.6.0
 	github.com/microsoft/go-mssqldb v1.6.0
-	golang.zabbix.com/sdk v1.2.2-0.20260513084934-aa676675694e
+	golang.zabbix.com/sdk v1.2.2-0.20260728105921-543697409c41
 )
 
 require (
