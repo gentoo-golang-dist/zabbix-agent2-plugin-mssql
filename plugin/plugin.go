@@ -17,6 +17,7 @@ package plugin
 import (
 	_ "embed"
 	"os"
+	"strconv"
 	"time"
 
 	"golang.zabbix.com/plugin/mssql/plugin/dbconn"
@@ -163,7 +164,7 @@ func (p *MssqlPlugin) Stop() {
 
 // Export collects all the metrics.
 func (p *MssqlPlugin) Export(
-	key string, rawParams []string, pluginCtx plugin.ContextProvider,
+	key string, rawParams []string, ctx plugin.ContextProvider,
 ) (any, error) {
 	m, ok := p.metrics[mssqlMetricKey(key)]
 	if !ok {
@@ -188,17 +189,48 @@ func (p *MssqlPlugin) Export(
 		return nil, errs.Wrap(err, "failed to set default params")
 	}
 
-	timeout := time.Second * time.Duration(p.config.Timeout)
-	if pluginCtx != nil && timeout < time.Second*time.Duration(pluginCtx.Timeout()) {
-		timeout = time.Second * time.Duration(pluginCtx.Timeout())
+	connectionTimeout, err := p.getConnectionTimeout(metricParams)
+	if err != nil {
+		return nil, err
 	}
 
-	res, err := m.handler(timeout, metricParams, extraParams...)
+	if ctx.LegacyTimeout() {
+		p.Debugf("using legacy timeout")
+
+		ctx = plugin.OverrideTimeout(ctx, time.Now(), p.config.LegacyTimeout)
+	}
+
+	p.Tracef("query timeout set to: %d", ctx.Timeout())
+	p.Tracef("connectionTimeout timeout set to: %d", connectionTimeout)
+
+	res, err := m.handler(ctx, connectionTimeout, metricParams, extraParams...)
 	if err != nil {
 		return nil, errs.Wrap(err, "failed to execute handler")
 	}
 
 	return res, nil
+}
+
+func (p *MssqlPlugin) getConnectionTimeout(metricParams map[string]string) (int, error) {
+	var (
+		connectionTimeout int
+		err               error
+	)
+
+	connectionTimeout, err = strconv.Atoi(metricParams["ConnectionTimeout"])
+	if err != nil {
+		// shouldn't happen anyway
+		p.Tracef("failed to convert parameter connection timeout %s", err.Error())
+
+		connectionTimeout, err = strconv.Atoi(p.config.Default.ConnectionTimeout)
+		if err != nil {
+			p.Tracef("failed to convert default connection timeout %s", err.Error())
+
+			return 0, errs.New("failed to get connection timeout")
+		}
+	}
+
+	return connectionTimeout, nil
 }
 
 func (p *MssqlPlugin) registerMetrics() error {

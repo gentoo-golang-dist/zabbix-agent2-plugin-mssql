@@ -16,6 +16,7 @@ package plugin
 
 import (
 	"path/filepath"
+	"strconv"
 
 	"golang.zabbix.com/sdk/conf"
 	"golang.zabbix.com/sdk/errs"
@@ -32,13 +33,16 @@ type session struct {
 	Encrypt                string `conf:"optional"`
 	TLSMinVersion          string `conf:"optional"`
 	Database               string `conf:"optional"`
+
+	ConnectionTimeout string `conf:"name=ConnectionTimeout,optional"`
 }
 
 type pluginConfig struct {
 	System plugin.SystemOptions `conf:"optional"` //nolint:staticcheck
-	// Timeout is the amount of time to wait for a server to respond when
-	// first connecting and on follow-up operations in the session.
-	Timeout int `conf:"optional,range=1:30"`
+	// LegacyTimeout timeout used for connections.
+	//
+	// Deprecated: old timeout value kept for compatibility.
+	LegacyTimeout int `conf:"name=Timeout,optional,range=1:30"`
 	// KeepAlive is a time to wait before unused connections will be closed.
 	KeepAlive int `conf:"optional,range=60:900,default=300"`
 	// Sessions stores pre-defined named sets of connection's settings.
@@ -69,19 +73,71 @@ func (p *MssqlPlugin) Configure(global *plugin.GlobalOptions, options any) {
 
 	p.config = pConfig
 
-	if p.config.Timeout == 0 {
-		p.config.Timeout = global.Timeout
+	if p.config.LegacyTimeout != 0 {
+		p.Debugf("config value 'Plugins.MSSQL.Timeout' is deprecated")
+
+		if p.config.Default.ConnectionTimeout == "" {
+			p.config.Default.ConnectionTimeout = strconv.Itoa(p.config.LegacyTimeout)
+		}
+	}
+
+	if p.config.Default.ConnectionTimeout == "" {
+		p.config.Default.ConnectionTimeout = strconv.Itoa(global.Timeout)
+	}
+
+	if p.config.LegacyTimeout == 0 {
+		p.config.LegacyTimeout = global.Timeout
 	}
 }
 
 // Validate implements the Configurator interface.
 // Returns an error if validation of a plugin's configuration is failed.
+//
+//nolint:gocyclo,cyclop // will be removed once set defaults can handle ints
 func (*MssqlPlugin) Validate(options any) error {
 	var opts pluginConfig
 
 	err := conf.UnmarshalStrict(options, &opts)
 	if err != nil {
 		return errs.Wrap(err, "failed to unmarshal configuration options")
+	}
+
+	for k := range opts.Sessions {
+		if opts.Sessions[k].ConnectionTimeout != "" {
+			ct, err := strconv.Atoi(opts.Sessions[k].ConnectionTimeout)
+			if err != nil {
+				return errs.Errorf(
+					"connection timeout '%v' must be an integer for session %s",
+					opts.Sessions[k].ConnectionTimeout,
+					k,
+				)
+			}
+
+			if ct < 1 || ct > 30 {
+				return errs.Errorf(
+					"connection timeout '%v' for session %s must be between 1 and 30",
+					opts.Sessions[k].ConnectionTimeout,
+					k,
+				)
+			}
+		}
+	}
+
+	if opts.Default.ConnectionTimeout != "" {
+		t, err := strconv.Atoi(opts.Default.ConnectionTimeout)
+		if err != nil {
+			return errs.Errorf(
+				"default connection timeout '%v' must be an integer",
+				opts.Default.ConnectionTimeout,
+			)
+		}
+
+		if t < 1 || t > 30 {
+			return errs.Errorf(
+				"default connection timeout '%v' must be between 1 and 30",
+				opts.Default.ConnectionTimeout,
+			)
+		}
 	}
 
 	if opts.CustomQueriesEnabled && opts.CustomQueriesDir != "" && !filepath.IsAbs(opts.CustomQueriesDir) {
