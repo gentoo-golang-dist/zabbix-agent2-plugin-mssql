@@ -29,6 +29,11 @@ Bug fixes:
 ...G...... [ZBX-25834] lowered debug level and added db configuration dependent connection list (lsurvilo)
 
 --------------------------------------------------------------------------------
+Changes for 7.4.14
+
+7.4.14rc1 was released as 7.4.14 without any changes
+
+--------------------------------------------------------------------------------
 Changes for 7.4.14rc1
 
 7.4.13 was released as 7.4.14rc1 without any changes
