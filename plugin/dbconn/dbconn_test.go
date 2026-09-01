@@ -169,7 +169,7 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 	}
 
 	type args struct {
-		timeout      time.Duration
+		timeout      int
 		metricParams map[string]string
 		extraParams  []string
 	}
@@ -186,10 +186,10 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 		{
 			"+valid",
 			fields{
-				dsn: "pigeon://8888:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn: "pigeon://8888:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=10&keepAlive=0",
 			},
 			args{
-				timeout: time.Second * 10,
+				timeout: 10,
 				metricParams: map[string]string{
 					params.URI.Name():      "pigeon://uri",
 					params.User.Name():     "8888",
@@ -208,10 +208,10 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 		{
 			"+extraParams",
 			fields{
-				dsn: "pigeon://7777:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn: "pigeon://7777:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=10&keepAlive=0",
 			},
 			args{
-				timeout: time.Second * 10,
+				timeout: 10,
 				metricParams: map[string]string{
 					params.URI.Name():      "pigeon://uri",
 					params.User.Name():     "7777",
@@ -233,11 +233,11 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 		{
 			"-getErr",
 			fields{
-				dsn:    "pigeon://6666:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn:    "pigeon://6666:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=10&keepAlive=0",
 				getErr: errors.New("fail"),
 			},
 			args{
-				timeout: time.Second * 10,
+				timeout: 10,
 				metricParams: map[string]string{
 					params.URI.Name():      "pigeon://uri",
 					params.User.Name():     "6666",
@@ -272,6 +272,9 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 
 			m.ExpectPing().WillReturnError(tt.fields.getErr)
 
+			ctx, cancel := context.WithTimeout(t.Context(), time.Duration(tt.args.timeout)*time.Second)
+			defer cancel()
+
 			got, err := c.WithConnHandlerFunc(
 				func(
 					ctx context.Context,
@@ -279,22 +282,6 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 					metricParams map[string]string,
 					extraParams ...string,
 				) (any, error) {
-					deadline, deadlineSet := ctx.Deadline()
-					if !deadlineSet {
-						t.Fatal(
-							"ConnManager.WithConnHandlerFunc() context deadline is not set",
-						)
-					}
-
-					ctxTimeout := time.Until(deadline).Round(time.Second)
-					if ctxTimeout != tt.args.timeout {
-						t.Fatalf(
-							"ConnManager.WithConnHandlerFunc() "+
-								"context timeout is not correctly set: "+
-								"got %v, expected %v", ctxTimeout, tt.args.timeout,
-						)
-					}
-
 					if db == nil {
 						t.Fatal(
 							"ConnManager.WithConnHandlerFunc() db is nil",
@@ -319,7 +306,7 @@ func TestConnCollection_WithConnHandlerFunc(t *testing.T) {
 
 					return "handler called", nil
 				},
-			)(tt.args.timeout, tt.args.metricParams, tt.args.extraParams...)
+			)(ctx, tt.args.timeout, tt.args.metricParams, tt.args.extraParams...)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf(
 					"ConnManager.WithConnHandlerFunc() "+
@@ -350,7 +337,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 	}
 
 	type args struct {
-		timeout      time.Duration
+		timeout      int
 		metricParams map[string]string
 	}
 
@@ -366,7 +353,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 			"+valid",
 			expect{true},
 			fields{
-				dsn: "pigeon://aaaa:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn: "pigeon://aaaa:dddd@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=10&keepAlive=0",
 			},
 			args{
 				metricParams: map[string]string{
@@ -374,7 +361,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 					params.User.Name():     "aaaa",
 					params.Password.Name(): "dddd",
 				},
-				timeout: time.Second * 10,
+				timeout: 10,
 			},
 			1,
 			false,
@@ -384,7 +371,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 			expect{false},
 			fields{
 				getErr: errors.New("fail"),
-				dsn:    "pigeon://aaaa:bbbb@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn:    "pigeon://aaaa:bbbb@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=10&keepAlive=0",
 			},
 			args{
 				metricParams: map[string]string{
@@ -392,7 +379,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 					params.User.Name():     "aaaa",
 					params.Password.Name(): "bbbb",
 				},
-				timeout: time.Second * 10,
+				timeout: 10,
 			},
 			0,
 			false,
@@ -402,7 +389,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 			expect{true},
 			fields{
 				pingErr: errors.New("fail"),
-				dsn:     "pigeon://aaaa:cccc@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn:     "pigeon://aaaa:cccc@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=10&keepAlive=0",
 			},
 			args{
 				metricParams: map[string]string{
@@ -410,7 +397,7 @@ func TestConnCollection_PingHandler(t *testing.T) {
 					params.User.Name():     "aaaa",
 					params.Password.Name(): "cccc",
 				},
-				timeout: time.Second * 10,
+				timeout: 10,
 			},
 			0,
 			false,
@@ -442,7 +429,10 @@ func TestConnCollection_PingHandler(t *testing.T) {
 				m.ExpectPing().WillReturnError(tt.fields.pingErr)
 			}
 
-			got, err := c.PingHandler(tt.args.timeout, tt.args.metricParams)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Duration(tt.args.timeout)*time.Second)
+			defer cancel()
+
+			got, err := c.PingHandler(ctx, tt.args.timeout, tt.args.metricParams)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf(
 					"ConnManager.PingHandler() error = %v, wantErr %v",
@@ -579,7 +569,7 @@ func TestConnCollection_get(t *testing.T) {
 			expect{true},
 			fields{
 				conns:      &zbxsync.SyncMap[ConnConfig, *ConnItem]{},
-				dsn:        "pigeon://rrrr:tttt@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn:        "pigeon://rrrr:tttt@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=1&keepAlive=0",
 				driverName: "testdriver",
 			},
 			args{
@@ -616,7 +606,7 @@ func TestConnCollection_get(t *testing.T) {
 
 					return m
 				}(),
-				dsn:        "pigeon://jjjj:tttt@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn:        "pigeon://jjjj:tttt@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=1&keepAlive=0",
 				driverName: "testdriver",
 			},
 			args{
@@ -646,7 +636,7 @@ func TestConnCollection_get(t *testing.T) {
 			expect{true},
 			fields{
 				conns:      &zbxsync.SyncMap[ConnConfig, *ConnItem]{},
-				dsn:        "pigeon://kkkk:tttt@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+				dsn:        "pigeon://kkkk:tttt@uri:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=1&keepAlive=0",
 				newConnErr: errors.New("fail"),
 				driverName: "testdriver",
 			},
@@ -694,7 +684,7 @@ func TestConnCollection_get(t *testing.T) {
 				logr:       log.New("test"),
 			}
 
-			got, err := c.get(t.Context(), tt.args.conf)
+			got, err := c.get(1, tt.args.conf)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf(
 					"ConnManager.get() error = %v, wantErr %v",
@@ -750,7 +740,7 @@ func TestConnCollection_get_ConcurrentAccess(t *testing.T) {
 	log.IncreaseLogLevel()
 
 	db, m, err := sqlmock.NewWithDSN(
-		"pigeon://rrrr:tttt@concurrent:1433?app+name=Zabbix+agent+2+MSSQL+plugin&keepAlive=0",
+		"pigeon://rrrr:tttt@concurrent:1433?app+name=Zabbix+agent+2+MSSQL+plugin&connection+timeout=1&keepAlive=0",
 		sqlmock.MonitorPingsOption(true),
 	)
 	if err != nil {
@@ -781,7 +771,7 @@ func TestConnCollection_get_ConcurrentAccess(t *testing.T) {
 
 	for range goroutineCount {
 		wg.Go(func() {
-			conn, err := ccol.get(t.Context(), conf)
+			conn, err := ccol.get(1, conf)
 			if conn == nil {
 				t.Errorf("unexpected error from get(): %v", err)
 
