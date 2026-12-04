@@ -430,6 +430,7 @@ Changes for 7.0.33rc1
 New features:
 
 Bug fixes:
+...G...... [ZBX-26700] fixed job status query to include disabled jobs (mruszczyk)
 
 --------------------------------------------------------------------------------
 Changes for 7.0.32
