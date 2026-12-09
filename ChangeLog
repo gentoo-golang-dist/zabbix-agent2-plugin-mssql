@@ -1,7 +1,5 @@
 Changes for 8.0.1rc1
 
-New features:
-
 Bug fixes:
 ...G...... [ZBX-26700] fixed job status query to include disabled jobs (mruszczyk)
 
